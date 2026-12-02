@@ -1,12 +1,8 @@
 # SpecGuard
 
-Code for **Validation-Guided Post-Hoc Spectral Correction for Frozen Time-Series Forecasters**.
+Code for **Validation-Guided Spectral Post-Processing for Time Series Forecasting**.
 
-SpecGuard improves completed forecasts with two spectral correctors. SpecSta estimates a frequency-wise gain shared across forecasts; SpecAda predicts forecast-specific band gains. The Static Applicability Score (SAS) uses validation data to choose the corrector for each setting.
-
-![Average test MSE reduction across 144 forecasting settings](pic/results.svg)
-
-## Installation
+## Install
 
 ```bash
 python -m venv .venv
@@ -14,26 +10,67 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Python 3.10 or later is recommended. On Windows, activate with `.venv\Scripts\Activate.ps1`.
+On Windows, activate with `.venv\Scripts\Activate.ps1`.
 
-## Prepare data
+## Get the four base forecasters
 
-Run a frozen forecasting model and save its predictions and targets as an `.npz` file. Required arrays are `train_pred`, `train_target`, `val_pred`, `val_target`, `test_pred`, and `test_target`, all shaped `[samples, horizon, channels]`. For input context, add `train_context`, `val_context`, and `test_context`, shaped `[samples, 336, channels]`. Split the data chronologically and fit standardization on the training period.
+SpecGuard runs on forecasts from the following base models. Download or train the base models first, then export their forecasts to the input format below.
 
-## Quick start
+| Forecaster | Source and weights |
+| --- | --- |
+| Chronos | [Official repository](https://github.com/amazon-science/chronos-forecasting); [chronos-t5-small weights](https://huggingface.co/amazon/chronos-t5-small) |
+| TimesFM | [Official repository](https://github.com/google-research/timesfm/tree/master/v1); [timesfm-1.0-200m-pytorch weights](https://huggingface.co/google/timesfm-1.0-200m-pytorch) |
+| PatchTST | [Official repository](https://github.com/yuqinie98/PatchTST/tree/main/PatchTST_supervised); train and save a checkpoint with its supervised scripts |
+| iTransformer | [Official repository](https://github.com/thuml/iTransformer); train and save a checkpoint with its training scripts |
+
+For the two published foundation-model weights:
 
 ```bash
-python run.py path/to/frozen_forecasts.npz --output runs/example --device cpu
+pip install huggingface_hub
+hf download amazon/chronos-t5-small --local-dir models/chronos-t5-small
+hf download google/timesfm-1.0-200m-pytorch --local-dir models/timesfm-1.0-200m-pytorch
 ```
 
-Use `--device cuda:0` for a GPU. The runner fits SpecSta, trains SpecAda, selects a branch on validation, and writes `correctors.pt` and `metrics.json` to the output directory. Its default network uses 8 bands and hidden width 64; use `--bands` and `--hidden` to change them.
+For PatchTST and iTransformer, obtain the official code and train the dataset-specific checkpoints:
 
-The source is organized as `specguard/core.py` (method), `examples/run_cached.py` (training and evaluation), and `run.py` (entry point).
+```bash
+git clone https://github.com/yuqinie98/PatchTST.git
+git clone https://github.com/thuml/iTransformer.git
+```
+
+## Prepare forecast arrays
+
+Save the base model's predictions and targets in one `.npz` file. Include `train_pred`, `train_target`, `val_pred`, `val_target`, `test_pred`, and `test_target`, each shaped `[samples, horizon, channels]`. If using input context, also include `train_context`, `val_context`, and `test_context`, each shaped `[samples, context_length, channels]`.
+
+## Run
+
+```bash
+python run.py path/to/forecasts.npz --output runs/example --device cpu
+```
+
+Use `--device cuda:0` for a GPU. Results are written to `runs/example/metrics.json`, and the fitted correctors are saved as `runs/example/correctors.pt`. Implementation and configurable options are in [`specguard/core.py`](specguard/core.py) and [`examples/run_cached.py`](examples/run_cached.py).
+
+## Main results
+
+Results over 144 forecasting settings, as reported in the paper. All values are percentages; higher Avg. ΔMSE and Imp are better, while lower Degr is better.
+
+| Method | Avg. ΔMSE ↑ | Imp ↑ | Degr ↓ | No chg | Worst ΔMSE ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No correction | 0.00 | 0.00 | 0.00 | 100.00 | 0.00 |
+| Time domain affine correction | +4.42 | 71.53 | 28.47 | 0.00 | −8.61 |
+| δ-Adapter ORC-only | +2.91 | 64.58 | 6.94 | 28.47 | −18.54 |
+| SpecSta | +7.07 | 82.64 | 17.36 | 0.00 | −31.46 |
+| SpecSta-Bound | +6.91 | 78.47 | 21.53 | 0.00 | −53.79 |
+| SpecSta-Band | +4.00 | 72.22 | 27.78 | 0.00 | −42.70 |
+| SpecAda | +6.08 | 88.89 | 11.11 | 0.00 | −14.16 |
+| **SpecGuard** | **+7.91** | **91.67** | **8.33** | **0.00** | **−14.16** |
+| Oracle | +9.05 | 92.36 | 0.00 | 7.64 | 0.00 |
 
 ## Citation
 
-If this code is useful, please cite the paper **Validation-Guided Post-Hoc Spectral Correction for Frozen Time-Series Forecasters**.
+Please cite **Validation-Guided Spectral Post-Processing for Time Series Forecasting**.
 
 ## License
 
 MIT License; see [LICENSE](LICENSE).
+
