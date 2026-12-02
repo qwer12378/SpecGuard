@@ -1,6 +1,5 @@
-# SpecGuard
 
-Code for **Validation-Guided Spectral Post-Processing for Time Series Forecasting**.
+# Validation-Guided Spectral Post-Processing for Time Series Forecasting -[Paper Accepted by AAAI 2026]
 
 ## Install
 
