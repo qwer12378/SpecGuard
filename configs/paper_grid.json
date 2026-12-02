@@ -1,0 +1,9 @@
+{
+  "forecasters": ["Chronos", "TimesFM", "PatchTST", "iTransformer"],
+  "datasets": ["ECL", "Weather", "Exchange", "Traffic-20", "Solar", "ETTh1", "ETTh2", "ETTm1", "ETTm2"],
+  "horizons": [96, 192, 336, 720],
+  "context_length": 336,
+  "seed": 42,
+  "specada": {"bands": 8, "hidden": 64, "epochs": 30, "batch_size": 256, "lr": 0.0003, "weight_decay": 0.0001, "gate_penalty": 0.1, "grad_clip": 1.0},
+  "supervised_base": {"epochs": 50, "batch_size": 32, "lr": 0.001, "weight_decay": 0.0001, "patience": 10}
+}

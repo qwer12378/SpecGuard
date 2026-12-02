@@ -1,28 +1,32 @@
+# Validation-Guided Spectral Post-Processing for Time Series Forecasting - [AAAI 2027]
 
-# Validation-Guided Spectral Post-Processing for Time Series Forecasting -[Paper Accepted by AAAI 2026]
+#### 🚀 Improve frozen time series forecasts without retraining the base forecaster.
 
-## Install
+**SpecGuard** trains SpecSta and SpecAda on historical forecast–target pairs, then uses the validation-set Static Applicability Score (SAS) to choose one corrector for each forecaster–dataset–horizon setting.
+
+Authors: Bin Wang, Fengyu Mao, Hina Birahmani, Peilan He, Guiyuan Jiang, Yanyong Huang, and Feng Hong.
+
+## Quick start
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -e '.[test]'
+python examples/demo.py
 ```
 
-On Windows, activate with `.venv\Scripts\Activate.ps1`.
+On Windows, activate with `.venv\Scripts\Activate.ps1`. The demo generates a small forecast cache and prints base MSE, SpecGuard MSE, SAS, and the selected corrector. Run `python -m pytest` to check the core operations and chronological data splits.
 
 ## Get the four base forecasters
 
-SpecGuard runs on forecasts from the following base models. Download or train the base models first, then export their forecasts to the input format below.
+| Forecaster | Model source | Weights or checkpoint |
+| --- | --- | --- |
+| Chronos | [Official code](https://github.com/amazon-science/chronos-forecasting) | [chronos-t5-small](https://huggingface.co/amazon/chronos-t5-small) |
+| TimesFM | [Official v1 code](https://github.com/google-research/timesfm/tree/master/v1) | [timesfm-1.0-200m-pytorch](https://huggingface.co/google/timesfm-1.0-200m-pytorch) |
+| PatchTST | [Official code](https://github.com/yuqinie98/PatchTST/tree/main/PatchTST_supervised) | Dataset-specific checkpoints are trained by `scripts/export_forecasts.py` or supplied with `--checkpoint-root` |
+| iTransformer | [Official code](https://github.com/thuml/iTransformer) | Dataset-specific checkpoints are trained by `scripts/export_forecasts.py` or supplied with `--checkpoint-root` |
 
-| Forecaster | Source and weights |
-| --- | --- |
-| Chronos | [Official repository](https://github.com/amazon-science/chronos-forecasting); [chronos-t5-small weights](https://huggingface.co/amazon/chronos-t5-small) |
-| TimesFM | [Official repository](https://github.com/google-research/timesfm/tree/master/v1); [timesfm-1.0-200m-pytorch weights](https://huggingface.co/google/timesfm-1.0-200m-pytorch) |
-| PatchTST | [Official repository](https://github.com/yuqinie98/PatchTST/tree/main/PatchTST_supervised); train and save a checkpoint with its supervised scripts |
-| iTransformer | [Official repository](https://github.com/thuml/iTransformer); train and save a checkpoint with its training scripts |
-
-For the two published foundation-model weights:
+Download the two published foundation-model weights:
 
 ```bash
 pip install huggingface_hub
@@ -30,28 +34,36 @@ hf download amazon/chronos-t5-small --local-dir models/chronos-t5-small
 hf download google/timesfm-1.0-200m-pytorch --local-dir models/timesfm-1.0-200m-pytorch
 ```
 
-For PatchTST and iTransformer, obtain the official code and train the dataset-specific checkpoints:
+Install the inference packages in the environment used for each model: `pip install -e '.[chronos]'` for Chronos and `pip install -e '.[timesfm]'` for TimesFM. TimesFM 1.0 uses the v1 API supplied by `timesfm==1.3.0`.
+
+## Reproduce the 144 settings
+
+The grid is defined in [`configs/paper_grid.json`](configs/paper_grid.json): four forecasters × nine dataset scopes × four horizons. The data preparation script downloads the ETT CSVs from [ETDataset](https://github.com/zhouhaoyi/ETDataset) and the remaining benchmarks from the dataset archive linked by [iTransformer](https://github.com/thuml/iTransformer). It also accepts an already downloaded folder.
 
 ```bash
-git clone https://github.com/yuqinie98/PatchTST.git
-git clone https://github.com/thuml/iTransformer.git
+pip install -e '.[download]'
+python scripts/prepare_data.py --download --data-root data
+python scripts/reproduce.py --data-root data \
+  --chronos-path models/chronos-t5-small \
+  --timesfm-path models/timesfm-1.0-200m-pytorch \
+  --device cuda:0
 ```
 
-## Prepare forecast arrays
+`scripts/reproduce.py` exports base forecasts, fits the correctors, and writes per-setting metrics and an aggregate table under `artifacts/`. Use `--models PatchTST --datasets ETTh1 --horizons 96` for one setting, or `--dry-run` to inspect the commands. Existing supervised checkpoints can be supplied as `MODEL/DATASET/HORIZON.pt` under `--checkpoint-root`.
 
-Save the base model's predictions and targets in one `.npz` file. Include `train_pred`, `train_target`, `val_pred`, `val_target`, `test_pred`, and `test_target`, each shaped `[samples, horizon, channels]`. If using input context, also include `train_context`, `val_context`, and `test_context`, each shaped `[samples, context_length, channels]`.
-
-## Run
+To reuse frozen forecast caches, import a server `.pt` cache and run the correctors directly:
 
 ```bash
-python run.py path/to/forecasts.npz --output runs/example --device cpu
+python scripts/import_server_cache.py path/to/preds_cache.pt --output artifacts/forecasts/Chronos/ETTh1/H96
+python run.py artifacts/forecasts/Chronos/ETTh1/H96 --output artifacts/runs/Chronos/ETTh1/H96 --device cuda:0
+python scripts/summarize_results.py --runs artifacts/runs --output artifacts/summary
 ```
 
-Use `--device cuda:0` for a GPU. Results are written to `runs/example/metrics.json`, and the fitted correctors are saved as `runs/example/correctors.pt`. Implementation and configurable options are in [`specguard/core.py`](specguard/core.py) and [`examples/run_cached.py`](examples/run_cached.py).
+`run.py` also accepts a single `.npz` file with `train_pred`, `train_target`, `val_pred`, `val_target`, `test_pred`, and `test_target`, each `[samples, horizon, channels]`. Add matching `*_context` arrays when using context. The scripts and [`specguard/core.py`](specguard/core.py) contain the implementation details.
 
 ## Main results
 
-Results over 144 forecasting settings, as reported in the paper. All values are percentages; higher Avg. ΔMSE and Imp are better, while lower Degr is better.
+Paper results across 144 settings. All entries are percentages. The [per-setting SpecGuard results](results/paper_144.csv) are included for comparison with new runs.
 
 | Method | Avg. ΔMSE ↑ | Imp ↑ | Degr ↓ | No chg | Worst ΔMSE ↑ |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -67,9 +79,14 @@ Results over 144 forecasting settings, as reported in the paper. All values are 
 
 ## Citation
 
-Please cite **Validation-Guided Spectral Post-Processing for Time Series Forecasting**.
+```bibtex
+@misc{wang2027specguard,
+  title={Validation-Guided Spectral Post-Processing for Time Series Forecasting},
+  author={Wang, Bin and Mao, Fengyu and Birahmani, Hina and He, Peilan and Jiang, Guiyuan and Huang, Yanyong and Hong, Feng},
+  year={2027}
+}
+```
 
 ## License
 
 MIT License; see [LICENSE](LICENSE).
-

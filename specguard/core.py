@@ -23,6 +23,24 @@ def fit_static(pred: torch.Tensor, target: torch.Tensor, ridge: float = 1e-8) ->
     return numerator / denominator
 
 
+def fit_static_bound(pred: torch.Tensor, target: torch.Tensor,
+                     ridge: float = 1e-8) -> torch.Tensor:
+    """SpecSta-Bound: clip each fitted frequency gain to [0, 2]."""
+    return fit_static(pred, target, ridge).clamp(0, 2)
+
+
+def fit_static_band(pred: torch.Tensor, target: torch.Tensor,
+                    bands: int = 8, ridge: float = 1e-8) -> torch.Tensor:
+    """SpecSta-Band: average fitted gains in contiguous frequency bands."""
+    if bands < 1:
+        raise ValueError("bands must be positive")
+    gain = fit_static(pred, target, ridge)
+    result = gain.clone()
+    for section in torch.tensor_split(torch.arange(gain.numel()), min(bands, gain.numel())):
+        result[section] = gain[section].mean()
+    return result
+
+
 def apply_static(pred: torch.Tensor, gain: torch.Tensor) -> torch.Tensor:
     p = torch.fft.rfft(pred.float(), dim=1)
     if gain.ndim != 1 or gain.numel() != p.shape[1]:
@@ -34,14 +52,14 @@ def sas_select(base_val: torch.Tensor, static_val: torch.Tensor,
                target_val: torch.Tensor) -> tuple[float, str]:
     """Setting-level route; test targets must never enter this function."""
     base = mse(base_val, target_val).item()
-    score = (base - mse(static_val, target_val).item()) / base
+    score = 100 * (base - mse(static_val, target_val).item()) / base if base > 0 else 0.0
     return score, "SpecSta" if score > 0 else "SpecAda"
 
 
 class SpecAda(nn.Module):
     """Forecast-conditioned, band-wise spectral corrector.
 
-    Mirrors the historical SpectralResidualPlugin architecture: three
+    Uses three
     one-sided spectral features per band, a 6B->hidden->hidden/2->B MLP
     with optional input context, and one shared scalar gate.
     """

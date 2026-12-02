@@ -3,6 +3,9 @@ __pycache__/
 .venv/
 .pytest_cache/
 runs/
+artifacts/
+data/
+*.npy
 *.pt
 *.pth
 *.npz
