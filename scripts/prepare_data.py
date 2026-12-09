@@ -40,28 +40,35 @@ def main():
                         help="Folder containing CSVs from the official benchmark archive")
     parser.add_argument("--download", action="store_true",
                         help="Download ETT from ETDataset and the benchmark archive linked by iTransformer")
+    parser.add_argument("--datasets", nargs="+", choices=tuple(DATA_FILES),
+                        help="Prepare only these dataset scopes (default: all)")
     args = parser.parse_args()
+    selected = args.datasets or list(DATA_FILES)
     args.data_root.mkdir(parents=True, exist_ok=True)
     if args.download:
         for name in ("ETTh1", "ETTh2", "ETTm1", "ETTm2"):
+            if name not in selected:
+                continue
             target = args.data_root / DATA_FILES[name]
             if not target.exists():
                 urlretrieve(ETT_URL + target.name, target)
-        import gdown
-        archive = args.data_root / "benchmarks.zip"
-        if not archive.exists():
-            gdown.download(id=BENCHMARK_DRIVE_ID, output=str(archive), quiet=False)
-        extracted = args.data_root / "_extracted"
-        safe_extract(archive, extracted)
-        copy_csvs(extracted, args.data_root)
+        if any(not name.startswith("ETT") for name in selected):
+            import gdown
+            archive = args.data_root / "benchmarks.zip"
+            if not archive.exists():
+                gdown.download(id=BENCHMARK_DRIVE_ID, output=str(archive), quiet=False)
+            extracted = args.data_root / "_extracted"
+            safe_extract(archive, extracted)
+            copy_csvs(extracted, args.data_root)
     if args.source_dir:
         copy_csvs(args.source_dir, args.data_root)
-    missing = sorted({file for file in DATA_FILES.values()
-                      if not (args.data_root / file).is_file()})
+    missing = sorted({DATA_FILES[name] for name in selected
+                      if not (args.data_root / DATA_FILES[name]).is_file()})
     if missing:
         parser.error("Missing CSV files: " + ", ".join(missing))
     manifest = {}
-    for name, filename in DATA_FILES.items():
+    for name in selected:
+        filename = DATA_FILES[name]
         file = args.data_root / filename
         data = read_series(args.data_root, name)
         train_end, val_end, total = boundaries(name, len(data))

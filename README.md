@@ -1,8 +1,14 @@
-# Validation-Guided Spectral Post-Processing for Time Series Forecasting - [AAAI 2027]
+# Validation-Guided Spectral Post-Processing for Time Series Forecasting
 
-#### 🚀 Improve frozen time series forecasts without retraining the base forecaster.
+AAAI 2027 · MIT License · PyTorch
 
-**SpecGuard** trains SpecSta and SpecAda on historical forecast–target pairs, then uses the validation-set Static Applicability Score (SAS) to choose one corrector for each forecaster–dataset–horizon setting.
+**🚀 Improve time series forecasts in the frequency domain without retraining the base forecaster.**
+
+SpecGuard is a validation-guided spectral post-processing framework that selects between static and forecast-adaptive spectral correction to improve frozen time series forecasts.
+
+| Average MSE reduction | Improved settings | Evaluation settings |
+| ---: | ---: | ---: |
+| **7.91%** | **91.67%** | **144** |
 
 Authors: Bin Wang, Fengyu Mao, Hina Birahmani, Peilan He, Guiyuan Jiang, Yanyong Huang, and Feng Hong.
 
@@ -16,6 +22,72 @@ python examples/demo.py
 ```
 
 On Windows, activate with `.venv\Scripts\Activate.ps1`. The demo generates a small forecast cache and prints base MSE, SpecGuard MSE, SAS, and the selected corrector. Run `python -m pytest` to check the core operations and chronological data splits.
+
+### Run one real-data setting
+
+From the repository root, run PatchTST on ETTh1 with prediction horizon 96:
+
+```bash
+bash scripts/quick_start.sh
+```
+
+The script downloads ETTh1, trains the base forecaster, exports its forecasts, fits SpecSta and SpecAda, selects a correction with SAS, and prints test metrics. It uses the first 128 windows of each split for a quick run; set `MAX_WINDOWS=256` to use more windows and `DEVICE=cuda:0` for a GPU. Results are saved under `artifacts/quick_start/`.
+
+## Correction modes
+
+| Method | Correction strategy | Selection |
+| --- | --- | --- |
+| No correction | Original forecast | None |
+| SpecSta | Shared frequency-wise gains | Static |
+| SpecSta-Bound | Bounded static gains | Static |
+| SpecSta-Band | Band-wise static gains | Static |
+| SpecAda | Forecast-adaptive band-wise gains | Adaptive |
+| **SpecGuard** | **Validation-guided correction** | **SAS** |
+
+## Apply SpecGuard to your own forecaster
+
+Save frozen forecasts and their matching targets in `forecasts.npz`. Each array has shape `[samples, horizon, channels]`:
+
+| Key | Contents |
+| --- | --- |
+| `train_pred`, `train_target` | Training forecasts and targets |
+| `val_pred`, `val_target` | Validation forecasts and targets |
+| `test_pred`, `test_target` | Test forecasts and targets |
+
+To use the paper's SpecAda input configuration, also include `train_context`, `val_context`, and `test_context`, each `[samples, context_length, channels]`. Then run:
+
+```bash
+python run.py forecasts.npz --output results
+```
+
+The same entry point works with any forecaster that provides these arrays.
+
+## Datasets
+
+The full grid uses nine dataset scopes. Put these CSV files in `data/` with the exact names below:
+
+| Dataset scope | File in `data/` | Source |
+| --- | --- | --- |
+| ECL | `electricity.csv` | [iTransformer benchmark archive](https://github.com/thuml/iTransformer#usage) |
+| Weather | `weather.csv` | Same archive |
+| Exchange | `exchange_rate.csv` | Same archive |
+| Traffic-20 | `traffic.csv` | Same archive; the runner uses its first 20 channels |
+| Solar | `solar_AL.csv` | Same archive |
+| ETTh1 | `ETTh1.csv` | [ETDataset](https://github.com/zhouhaoyi/ETDataset/tree/main/ETT-small) |
+| ETTh2 | `ETTh2.csv` | ETDataset |
+| ETTm1 | `ETTm1.csv` | ETDataset |
+| ETTm2 | `ETTm2.csv` | ETDataset |
+
+Download and validate all nine scopes from the repository root:
+
+```bash
+pip install -e '.[download]'
+python scripts/prepare_data.py --download --data-root data
+```
+
+If you already have the benchmark CSVs, use `python scripts/prepare_data.py --source-dir /path/to/datasets --data-root data`. For a single scope, add `--datasets ETTh1` (or another name from the table). Preparation checks the files and writes `data/manifest.json`.
+
+The runner uses chronological train/validation/test splits, standardizes values using training data, takes 336 input steps, and evaluates horizons 96, 192, 336, and 720. ETTh and ETTm use their fixed benchmark split boundaries; the other scopes use 70%/10%/20% splits. Dataset loading is defined in [`specguard/data.py`](specguard/data.py).
 
 ## Get the four base forecasters
 
@@ -38,11 +110,9 @@ Install the inference packages in the environment used for each model: `pip inst
 
 ## Reproduce the 144 settings
 
-The grid is defined in [`configs/paper_grid.json`](configs/paper_grid.json): four forecasters × nine dataset scopes × four horizons. The data preparation script downloads the ETT CSVs from [ETDataset](https://github.com/zhouhaoyi/ETDataset) and the remaining benchmarks from the dataset archive linked by [iTransformer](https://github.com/thuml/iTransformer). It also accepts an already downloaded folder.
+The grid is defined in [`configs/paper_grid.json`](configs/paper_grid.json): four forecasters × nine dataset scopes × four horizons. Prepare the datasets above and download the two foundation-model weights before running the full grid:
 
 ```bash
-pip install -e '.[download]'
-python scripts/prepare_data.py --download --data-root data
 python scripts/reproduce.py --data-root data \
   --chronos-path models/chronos-t5-small \
   --timesfm-path models/timesfm-1.0-200m-pytorch \
@@ -59,7 +129,7 @@ python run.py artifacts/forecasts/Chronos/ETTh1/H96 --output artifacts/runs/Chro
 python scripts/summarize_results.py --runs artifacts/runs --output artifacts/summary
 ```
 
-`run.py` also accepts a single `.npz` file with `train_pred`, `train_target`, `val_pred`, `val_target`, `test_pred`, and `test_target`, each `[samples, horizon, channels]`. Add matching `*_context` arrays when using context. The scripts and [`specguard/core.py`](specguard/core.py) contain the implementation details.
+The scripts and [`specguard/core.py`](specguard/core.py) contain the implementation details.
 
 ## Main results
 
