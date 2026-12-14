@@ -153,7 +153,7 @@ Paper results across 144 settings. All entries are percentages. The [per-setting
 @misc{wang2027specguard,
   title={Validation-Guided Spectral Post-Processing for Time Series Forecasting},
   author={Wang, Bin and Mao, Fengyu and Birahmani, Hina and He, Peilan and Jiang, Guiyuan and Huang, Yanyong and Hong, Feng},
-  year={2027}
+  year={AAAI2027}
 }
 ```
 
