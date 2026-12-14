@@ -150,10 +150,11 @@ Paper results across 144 settings. All entries are percentages. The [per-setting
 ## Citation
 
 ```bibtex
-@misc{wang2027specguard,
+@inproceedings{wang2027specguard,
   title={Validation-Guided Spectral Post-Processing for Time Series Forecasting},
   author={Wang, Bin and Mao, Fengyu and Birahmani, Hina and He, Peilan and Jiang, Guiyuan and Huang, Yanyong and Hong, Feng},
-  year={AAAI2027}
+  booktitle={Proceedings of the 41st Annual AAAI Conference on Artificial Intelligence},
+  year={2027}
 }
 ```
 
