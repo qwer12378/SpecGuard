@@ -153,7 +153,7 @@ Paper results across 144 settings. All entries are percentages. The [per-setting
 @inproceedings{wang2027specguard,
   title={Validation-Guided Spectral Post-Processing for Time Series Forecasting},
   author={Wang, Bin and Mao, Fengyu and Birahmani, Hina and He, Peilan and Jiang, Guiyuan and Huang, Yanyong and Hong, Feng},
-  booktitle={Proceedings of the 41st Annual AAAI Conference on Artificial Intelligence},
+  booktitle={Proceedings of the 41st {AAAI} Conference on Artificial Intelligence},
   year={2027}
 }
 ```
